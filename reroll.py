@@ -6,6 +6,9 @@ worked out exactly and followed by the reasons behind it.
 In the re-roll games you roll, then either keep the result or re-roll, and win
 the number you end on, in dollars. The other games are questions.
 
+The games where you make a choice also compare safe and aggressive play, then
+let you type in your own roll and tell you what to do with it.
+
 The simulated averages come from playing each game many times, so they wobble a
 little from run to run and are there to check the exact answers.
 
@@ -16,9 +19,11 @@ import random
 import textwrap
 from collections import Counter
 from fractions import Fraction
+from itertools import product
 
 SIDES = 6  # on each die in the re-roll games
 TRIALS = 100_000  # games played to check each answer
+ENDLESS = 200  # re-rolls that count as "as many as you like": nobody gets this far
 
 
 def money(amount):
@@ -55,6 +60,153 @@ def show(question, answer, reasons, check):
     show_reasons(reasons)
     print()
     print(textwrap.fill(f"Check: {check}", 76))
+
+
+# --- Safe and aggressive play, and advice on your own roll ---
+
+# These work on "results": a dict of every amount a way of playing can win, and
+# the exact chance of each.
+
+
+def average_of(results):
+    return sum(amount * chance for amount, chance in results.items())
+
+
+def chance_of(results, wanted):
+    return sum(chance for amount, chance in results.items() if wanted(amount))
+
+
+def swing_of(results):
+    """The standard deviation: how far a typical game lands from the average."""
+    average = average_of(results)
+    squares = sum(
+        (amount - average) ** 2 * chance for amount, chance in results.items()
+    )
+    return float(squares) ** 0.5
+
+
+def percent(chance):
+    return f"{float(chance):.1%}"
+
+
+def compare_risk(plans, safe, best, aggressive, low, high, safe_why, aggressive_why,
+                 cost=0):
+    """Compare ways of playing by risk as well as average winnings.
+
+    plans maps the description of each way of playing to its results. safe and
+    aggressive are descriptions, and best is a list of them, in case of ties."""
+    labels = {}
+    for plan, label in [(safe, "Safe"), (best[0], "Best average"),
+                        *((plan, "Also best average") for plan in best[1:]),
+                        (aggressive, "Aggressive")]:
+        labels.setdefault(plan, []).append(label)
+    labels = {
+        plan: " and ".join(names).capitalize() for plan, names in labels.items()
+    }
+
+    def is_low(amount):
+        return amount <= low
+
+    def is_high(amount):
+        return amount >= high
+
+    print("\nSafe or aggressive?")
+    for plan, label in labels.items():
+        print(textwrap.fill(f"{label}: {plan}", 76,
+                            initial_indent="  ", subsequent_indent="      "))
+    print(f"\n  {'':<27}{'average':>10}{'swing':>10}{'low':>8}{'high':>8}")
+    for plan, label in labels.items():
+        results = plans[plan]
+        print(f"  {label:<27}"
+              f"{f'${float(average_of(results)):,.2f}':>10}"
+              f"{f'${swing_of(results):,.2f}':>10}"
+              f"{percent(chance_of(results, is_low)):>8}"
+              f"{percent(chance_of(results, is_high)):>8}")
+
+    def switch(plan, sides):
+        """What changes if you play this way instead of for the best average."""
+        old, new = plans[best[0]], plans[plan]
+        changes = [
+            f"{name} results go from {percent(chance_of(old, wanted))} to "
+            f"{percent(chance_of(new, wanted))}" for name, wanted in sides
+        ]
+        cost = float(average_of(old) - average_of(new))
+        return (f"{', '.join(changes)}, and you give up ${cost:,.2f} a game on "
+                f"average.")
+
+    reasons = [
+        f"A low result is {money(low)} or less. A high result is {money(high)} or "
+        f"more{', after taking off what you paid to re-roll' if cost else ''}.",
+        "Swing is how far a typical game lands from the average (the standard "
+        "deviation). A bigger swing means a less predictable game.",
+        f"Safe means the smallest chance of a low result. {safe_why}",
+        f"Aggressive means the biggest chance of a high result. {aggressive_why}",
+    ]
+    if safe in best:
+        reasons.append("Safe play already has the best average here, so playing "
+                       "safe costs you nothing.")
+    else:
+        reasons.append("Safe instead of best average: "
+                       + switch(safe, [("low", is_low)]))
+    if aggressive in best:
+        reasons.append("Aggressive play already has the best average here.")
+    else:
+        reasons.append("Aggressive instead of best average: " + switch(
+            aggressive, [("high", is_high), ("low", is_low)]))
+    reasons.append("Playing many times? Go for the best average. Playing once? Safe "
+                   "is for when a low result would hurt, and aggressive is for when "
+                   "only a high result will do.")
+    show_reasons(reasons)
+
+
+def ask(question, low, high):
+    """A whole number from low to high, or None if they are finished."""
+    while True:
+        try:
+            answer = input(f"{question} ({span(low, high)}, or Enter to finish): ")
+        except EOFError:
+            print()
+            return None
+        if not answer.strip():
+            return None
+        if answer.strip() in [str(n) for n in range(low, high + 1)]:
+            return int(answer)
+        print("That isn't one of the choices.")
+
+
+def advise(stop, go, keep, again, working, results, safe_stops, aggressive_stops):
+    """Say whether to stop or go on, what each is worth on average, and why.
+
+    stop and go name the two choices, keep and again are what they are worth, and
+    results is what can happen if you go on."""
+    if keep == again:
+        advice = f"{stop} or {go}. They are worth the same on average"
+        verdict = (f"{money(keep)} = {money(again)}, so it's a tie. If you want less "
+                   f"risk, {stop}, because that is certain.")
+    else:
+        advice = stop if keep > again else go
+        gap = abs(keep - again)
+        verdict = (f"{money(max(keep, again))} - {money(min(keep, again))} = "
+                   f"{money(gap)} more on average, so {advice}.")
+    print(f"\nAdvice: {advice}.")
+    width = max(len(stop), len(go)) + 2
+    print(f"  {stop.capitalize():<{width}}{money(keep)} for certain")
+    print(f"  {go.capitalize():<{width}}{money(again)} on average")
+
+    better = chance_of(results, lambda amount: amount > keep)
+    worse = chance_of(results, lambda amount: amount < keep)
+    if safe_stops == aggressive_stops:
+        styles = f"Safe and aggressive play would both {stop if safe_stops else go}."
+    else:
+        styles = (f"Safe play would {stop if safe_stops else go}. Aggressive play "
+                  f"would {stop if aggressive_stops else go}.")
+    show_reasons(working + [
+        verdict,
+        f"The risk: if you {go}, you end up with more {percent(better)} of the "
+        f"time, the same {percent(1 - better - worse)} and less {percent(worse)}.",
+        styles,
+    ])
+    print()
 
 
 # --- Re-roll games ---
@@ -124,6 +276,96 @@ def describe(cutoff, dice):
     return f"re-roll on {cutoff} or less"
 
 
+def describe_plan(cutoffs, dice):
+    if len(cutoffs) == 1:
+        return describe(cutoffs[0], dice)
+    return ", then ".join(
+        f"{describe(cutoff, dice)} after roll {number}"
+        for number, cutoff in enumerate(cutoffs, 1)
+    )
+
+
+def reroll_results(odds, cutoffs, price, paid=0):
+    """The results of re-rolling while each roll is at or below its cutoff."""
+    results = Counter()
+    reached = Fraction(1)  # the chance of getting as far as this roll
+    for cutoff in [*cutoffs, 0]:  # you have to keep the last roll
+        for total, chance in odds.items():
+            if total > cutoff:
+                results[total - paid] += reached * chance
+        reached *= chance_of(odds, lambda total: total <= cutoff)
+        paid += price
+    return results
+
+
+def low_and_high(dice):
+    """Low is the bottom third of rolls, or as near as fits in it. High is the
+    same at the top."""
+    odds = chances(dice)
+    low = dice
+    while chance_of(odds, lambda total: total <= low + 1) <= Fraction(1, 3):
+        low += 1
+    return low, dice * (SIDES + 1) - low
+
+
+def likeliest(plans, wanted):
+    """The way of playing most likely to get a wanted result. If some are equally
+    likely to, the one with the best average."""
+    return max(plans, key=lambda plan: (chance_of(plans[plan], wanted),
+                                        average_of(plans[plan])))
+
+
+def cutoffs_for(dice, rerolls, cost, wanted):
+    """The cutoffs most likely to end on a wanted result."""
+    odds = chances(dice)
+    price = Fraction(str(cost))
+    later = ()
+    for number in range(rerolls, 0, -1):
+        # What you paid to get to this roll counts towards the result.
+        later = likeliest({
+            (cutoff, *later): reroll_results(
+                odds, (cutoff, *later), price, (number - 1) * price)
+            for cutoff in range(dice - 1, dice * SIDES + 1)
+        }, wanted)
+    return later
+
+
+def advise_on_rerolls(dice, rerolls, cost, steps, safe, aggressive):
+    odds = chances(dice)
+    price = Fraction(str(cost))
+    what = "What did you roll?" if dice == 1 else "What did your dice add up to?"
+    while True:
+        total = ask(what, dice, dice * SIDES)
+        if total is None:
+            return
+        left = 1
+        if rerolls > 1:
+            left = ask("How many re-rolls do you have left?", 0, rerolls)
+            if left is None:
+                return
+        if left == 0:
+            print(f"\nAdvice: keep it. You have no re-rolls left, so you win your "
+                  f"{total}.\n")
+            continue
+
+        step = rerolls - left
+        again = steps[step][1][dice * SIDES]  # with the cost taken off
+        later = [best[0] for _, _, best in steps[step + 1:]]
+        worth = f"Re-roll: {money(again + price)} on average"
+        if later:
+            worth += (f", if you play on the best way ("
+                      f"{', then '.join(describe(c, dice) for c in later)})")
+        if cost:
+            worth += f". Take off the {money(cost)} it costs: {money(again)}"
+        working = [f"Keep: you have {total}, so that is {money(total)}.", f"{worth}."]
+        if cost and step:
+            working.append("What you already paid is gone either way, so it doesn't "
+                           "change the choice.")
+        advise("keep it", "re-roll", Fraction(total), again, working,
+               reroll_results(odds, later, price, price),
+               total > safe[step], total > aggressive[step])
+
+
 def explain_rerolls(dice, rerolls, cost, steps):
     """The reasons behind the best way to play, from the last roll to the first."""
     _, exact, _ = steps[-1]
@@ -186,6 +428,43 @@ def reroll_game(dice, rerolls, cost):
     print(f"You win about ${float(exact[best[0]]):.2f} per game on average.")
     show_reasons(explain_rerolls(dice, rerolls, cost, steps))
 
+    low, high = low_and_high(dice)
+    safe = cutoffs_for(dice, rerolls, cost, lambda amount: amount > low)
+    aggressive = cutoffs_for(dice, rerolls, cost, lambda amount: amount >= high)
+    ties = list(product(*(best for _, _, best in steps)))
+    compare_risk(
+        {
+            describe_plan(cutoffs, dice): reroll_results(
+                chances(dice), cutoffs, Fraction(str(cost)))
+            for cutoffs in [safe, *ties, aggressive]
+        },
+        describe_plan(safe, dice),
+        [describe_plan(cutoffs, dice) for cutoffs in ties],
+        describe_plan(aggressive, dice),
+        low, high,
+        "So stop once your result isn't low, because rolling again could make it low.",
+        "So keep going until your result is high, for as long as it still can be.",
+        cost,
+    )
+    return lambda: advise_on_rerolls(dice, rerolls, cost, steps, safe, aggressive)
+
+
+def advise_on_endless_rerolls(cost, worth, best, safe, aggressive):
+    price = Fraction(str(cost))
+    results = reroll_results(chances(1), [best - 1] * ENDLESS, price, price)
+    while (number := ask("What did you roll?", 1, SIDES)) is not None:
+        advise(
+            "keep it", "re-roll", Fraction(number), worth - price,
+            [
+                f"Keep: you have {number}, so that is {money(number)}.",
+                f"Re-roll: a fresh go is worth {money(worth)} on average. Take off "
+                f"the {money(cost)} it costs: {money(worth - price)}.",
+                "What you already paid is gone either way, so it doesn't change the "
+                "choice.",
+            ],
+            results, number >= safe, number >= aggressive,
+        )
+
 
 def endless_reroll_game(cost):
     """One die, with as many re-rolls as you like at the same cost each."""
@@ -236,6 +515,27 @@ def endless_reroll_game(cost):
         ],
         f"over {TRIALS:,} simulated games the average was ${total / TRIALS:.3f}.",
     )
+
+    odds = chances(1)
+    results = {
+        lowest: reroll_results(odds, [lowest - 1] * ENDLESS, price) for lowest in averages
+    }
+    low, high = low_and_high(1)
+    safe = likeliest(results, lambda amount: amount > low)
+    aggressive = likeliest(results, lambda amount: amount >= high)
+    plans = {lowest: f"stop on {span(lowest, SIDES)}" for lowest in averages}
+    compare_risk(
+        {plans[lowest]: results[lowest] for lowest in averages},
+        plans[safe], [plans[lowest] for lowest in best], plans[aggressive], low, high,
+        "Stopping on less keeps low rolls. Holding out for more means paying for "
+        "more re-rolls.",
+        f"Stopping on less settles too soon. Each re-roll also takes "
+        f"{money(cost)} off, so holding out for more doesn't help either.",
+        cost,
+    )
+
+    return lambda: advise_on_endless_rerolls(
+        cost, worth, best[0], safe, aggressive)
 
 
 # --- Questions ---
@@ -355,20 +655,55 @@ def seventh_flip():
 
 def freeze_targets(rounds, sides):
     """Return the lowest number worth freezing for each number of rounds left
-    (counting the current one), and what the whole game is worth."""
+    (counting the current one), and what rolling is worth for each."""
     faces = range(1, sides + 1)
     targets = {1: 1}
-    rolling = Fraction(0)  # worth of rolling now; in the last round it earns nothing
+    rolling = {1: Fraction(0)}  # in the last round, rolling earns nothing
     for left in range(2, rounds + 1):
         # Rolling uses up this round. Then you freeze or roll with one fewer left.
-        rolling = sum(max(face * (left - 1), rolling) for face in faces) / sides
-        targets[left] = min(face for face in faces if face * left >= rolling)
+        rolling[left] = sum(
+            max(face * (left - 1), rolling[left - 1]) for face in faces) / sides
+        targets[left] = min(face for face in faces if face * left >= rolling[left])
     return targets, rolling
 
 
+def freeze_results(targets, rounds, sides):
+    """The results of rolling now, then freezing at the target for each round."""
+    results = Counter()
+    reached = Fraction(1)  # the chance of not having frozen yet
+    for left in range(rounds - 1, 0, -1):
+        for face in range(targets[left], sides + 1):
+            results[face * left] += reached / sides
+        reached *= Fraction(targets[left] - 1, sides)
+    results[0] += reached
+    return results
+
+
+def advise_on_freezing(rounds, sides, targets, rolling, safe, aggressive):
+    while True:
+        number = ask("What number do you have?", 1, sides)
+        if number is None:
+            return
+        left = ask("How many rounds are left, counting this one?", 1, rounds - 1)
+        if left is None:
+            return
+        if left == 1:
+            again = "Roll again: this is the last round, so rolling earns $0.00."
+        else:
+            again = (f"Roll again: this round earns nothing, then playing the best "
+                     f"way is worth {money(rolling[left])} on average.")
+        advise(
+            "freeze", "roll again", Fraction(number * left), rolling[left],
+            [f"Freeze: ${number} x {left} round{'s' if left > 1 else ''} = "
+             f"{money(number * left)}.", again],
+            freeze_results(targets, left, sides),
+            number >= safe[left], number >= aggressive[left],
+        )
+
+
 def freeze_game(rounds, sides):
-    targets, worth = freeze_targets(rounds, sides)
-    target = targets[rounds]
+    targets, rolling = freeze_targets(rounds, sides)
+    target, worth = targets[rounds], rolling[rounds]
 
     total = 0
     for _ in range(TRIALS):
@@ -420,13 +755,46 @@ def freeze_game(rounds, sides):
         f"average.",
     )
 
+    # Compare it with waiting for one number, then taking anything in the last round.
+    waits = {
+        lowest: {left: lowest if left > 1 else 1 for left in range(1, rounds + 1)}
+        for lowest in range(1, sides + 1)
+    }
+    results = {
+        lowest: freeze_results(wait, rounds, sides) for lowest, wait in waits.items()
+    }
+    # The most you could hope for is the top number in every round.
+    low = Fraction(rounds * sides * 3, 4)
+    high = Fraction(rounds * sides * 19, 20)
+    safe = likeliest(results, lambda amount: amount > low)
+    aggressive = likeliest(results, lambda amount: amount >= high)
+    plans = {
+        lowest: f"wait for {span(lowest, sides)}, however long it takes"
+        for lowest in waits
+    }
+    best = f"freeze on {span(target, sides)}, settling for less as the rounds run out"
+    compare_risk(
+        {plans[lowest]: results[lowest] for lowest in waits}
+        | {best: freeze_results(targets, rounds, sides)},
+        plans[safe], [best], plans[aggressive], low, high,
+        f"Waiting for less than {safe} settles for small numbers. Waiting for more "
+        f"risks a long wait.",
+        f"Only the biggest numbers can get there, so hold out for "
+        f"{'the ' if aggressive == sides else ''}{span(aggressive, sides)}. If it "
+        f"comes late, you end up with much less.",
+    )
+    return lambda: advise_on_freezing(
+        rounds, sides, targets, rolling, waits[safe], waits[aggressive])
+
 
 # --- Menu ---
 
 # To add a re-roll game, copy one of the reroll_game lines and change it:
 #   (name, reroll_game, dice added together, re-rolls allowed, cost per re-roll)
 # In every line, the values after the name are the function that answers the game
-# and the numbers to give it.
+# and the numbers to give it. If the game has a choice to make, the function returns
+# another one that asks for your own roll and gives advice on it. The game functions
+# themselves never ask for input.
 GAMES = {
     "Easy": [
         ("Two 10-sided dice: what total do you expect?", expected_total, 2, 10),
@@ -467,7 +835,10 @@ def choose_game():
 def main():
     name, play_game, *rules = choose_game()
     print(f"\n{name}\n")
-    play_game(*rules)
+    advise_on_your_roll = play_game(*rules)
+    if advise_on_your_roll:
+        print("\nNow try your own roll.")
+        advise_on_your_roll()
 
 
 if __name__ == "__main__":
