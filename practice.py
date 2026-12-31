@@ -219,7 +219,7 @@ def practise():
 
         print("\n--- Solution ---\n")
         show_solution(name)
-        print("\n--- Your reasoning, to compare with the Why above ---\n")
+        print("\n--- Your reasoning, to compare with the reasons above ---\n")
         print(textwrap.fill(reasoning, 76))
 
         print(f"\nYou have got {progress['right']} of {progress['asked']} completely right "
