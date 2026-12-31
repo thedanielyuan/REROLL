@@ -1,12 +1,18 @@
-"""Finds the best way to play a dice game, by playing it many times.
+"""Finds the best way to play a dice game, and plays it many times to show it.
 
 You roll, then either keep the result or re-roll. You win the number you end
 on, in dollars. Pick which version of the game to solve from the menu.
+
+The best way to play is worked out exactly from the chance of each roll. The
+simulated averages beside it come from playing the game, so they wobble a
+little from run to run and are there to check the exact ones.
 
 Run it with:  python3 reroll.py
 """
 
 import random
+from collections import Counter
+from fractions import Fraction
 
 # To add a game, copy a line and change it:
 #   (name, number of dice added together, re-rolls allowed, cost per re-roll)
@@ -19,11 +25,22 @@ GAMES = [
 
 SIDES = 6
 TRIALS = 100_000  # games played for each way of playing
-TIE = 0.015  # averages closer than this (in dollars) count as equally good
 
 
 def roll(dice):
     return sum(random.randint(1, SIDES) for _ in range(dice))
+
+
+def chances(dice):
+    """The exact chance of each total, as fractions so that ties are real ties."""
+    ways = Counter({0: 1})
+    for _ in range(dice):
+        added = Counter()
+        for total, count in ways.items():
+            for side in range(1, SIDES + 1):
+                added[total + side] += count
+        ways = added
+    return {total: Fraction(count, SIDES**dice) for total, count in ways.items()}
 
 
 def play(rolls, cutoffs, cost):
@@ -37,21 +54,31 @@ def play(rolls, cutoffs, cost):
 
 
 def solve(dice, rerolls, cost):
-    """Return one (averages, best cutoffs) pair for each roll you can re-roll."""
+    """Return (simulated averages, exact averages, best cutoffs) for each roll
+    you can re-roll. The exact averages alone decide which cutoffs are best."""
+    odds = chances(dice)
+    price = Fraction(str(cost))  # through str, so a cost of 0.10 is exactly 1/10
+
     # Every way of playing gets the same dice, so none wins by being luckier.
     games = [[roll(dice) for _ in range(rerolls + 1)] for _ in range(TRIALS)]
 
     # Work backwards: whether to re-roll now depends on how well you play later.
     steps = []
     later = []
+    worth = sum(total * chance for total, chance in odds.items())  # of the next roll
     for _ in range(rerolls):
-        averages = {}
+        simulated = {}
+        exact = {}
         for cutoff in range(dice - 1, dice * SIDES + 1):
             cutoffs = [cutoff] + later
-            averages[cutoff] = sum(play(g, cutoffs, cost) for g in games) / TRIALS
-        top = max(averages.values())
-        best = [c for c, average in averages.items() if top - average < TIE]
-        steps.insert(0, (averages, best))
+            simulated[cutoff] = sum(play(g, cutoffs, cost) for g in games) / TRIALS
+            exact[cutoff] = sum(
+                chance * (total if total > cutoff else worth - price)
+                for total, chance in odds.items()
+            )
+        worth = max(exact.values())
+        best = [c for c, average in exact.items() if average == worth]
+        steps.insert(0, (simulated, exact, best))
         later.insert(0, best[0])
     return steps
 
@@ -80,20 +107,24 @@ def main():
     steps = solve(dice, rerolls, cost)
 
     print(f"\n{name}")
-    print(f"Average winnings over {TRIALS:,} games for each way of playing:")
-    for number, (averages, best) in enumerate(steps, 1):
-        print(f"\n  After roll {number}:")
-        for cutoff, average in averages.items():
+    print(f"Average winnings for each way of playing, over {TRIALS:,} simulated")
+    print("games and worked out exactly (the exact average decides which is best):")
+    for number, (simulated, exact, best) in enumerate(steps, 1):
+        heading = f"After roll {number}:"
+        print(f"\n  {heading:<25}{'simulated':>10}{'exact':>9}")
+        for cutoff in exact:
             marker = "  <-- best" if cutoff in best else ""
-            print(f"    {describe(cutoff, dice):<23} ${average:.2f}{marker}")
+            played = f"${simulated[cutoff]:.3f}"
+            worked_out = f"${float(exact[cutoff]):.3f}"
+            print(f"    {describe(cutoff, dice):<23}{played:>10}{worked_out:>9}{marker}")
 
     print("\nBest way to play:")
-    for number, (_, best) in enumerate(steps, 1):
+    for number, (_, _, best) in enumerate(steps, 1):
         options = ", or ".join(describe(cutoff, dice) for cutoff in best)
         tie = " (equally good)" if len(best) > 1 else ""
         print(f"  After roll {number}: {options}{tie}")
-    averages, best = steps[0]
-    print(f"You win about ${averages[best[0]]:.2f} per game on average.")
+    _, exact, best = steps[0]
+    print(f"You win about ${float(exact[best[0]]):.2f} per game on average.")
 
 
 if __name__ == "__main__":
