@@ -1,8 +1,8 @@
 # REROLL
 
-A small Python script that finds the best way to play a dice game. You roll, then either keep the result or re-roll. You win the number you end on, in dollars, minus anything you paid to re-roll.
+A small Python script that answers dice and coin games and shows the reasoning behind each answer. The games are sorted into easy, medium and hard.
 
-The script tries every cutoff for re-rolling ("re-roll on 3 or less", for example) and works out the exact average win for each, which decides the best one. It also plays the game 100,000 times and shows those averages beside the exact ones as a check.
+Every answer is worked out exactly. The script also plays each game 100,000 times and shows the result as a check.
 
 ## Run it
 
@@ -12,25 +12,47 @@ You need Python 3 and nothing else.
 python3 reroll.py
 ```
 
-Pick a game by typing its number. The script prints the average winnings for each way of playing, then the best one.
+Pick a game by typing its number. The script prints the answer, then why it is right.
 
 ## The games
 
-| Game | Best way to play | Average win |
-| --- | --- | --- |
-| 1. One die, one free re-roll | Re-roll on 3 or less | about $4.25 |
-| 2. One die, two free re-rolls | Re-roll on 4 or less, then on 3 or less | about $4.67 |
-| 3. One die, one re-roll that costs $1 | Re-roll on 2 or less | about $3.83 |
-| 4. Two dice added up, one free re-roll of both | Re-roll on 6 or less, or on 7 or less (equally good) | about $7.97 |
+| Game | Answer |
+| --- | --- |
+| **Easy** | |
+| 1. Two 10-sided dice: what total do you expect? | 11 |
+| 2. Three 4-sided dice: a fair price for the total | $7.50 |
+| 3. Coin flips until your first head | 2 flips |
+| 4. One die, one free re-roll | Re-roll on 3 or less, worth $4.25 |
+| **Medium** | |
+| 5. Win $1 if your die beats your opponent's | 5/12 of a dollar, about $0.42 |
+| 6. One die, as many re-rolls as you like at $1 each | Re-roll on 2 or less, or on 3 or less (equally good), worth $4.00 |
+| 7. First to four coin flips, decided on the seventh | 1/2 |
+| 8. One die, two free re-rolls | Re-roll on 4 or less, then on 3 or less, worth about $4.67 |
+| 9. One die, one re-roll that costs $1 | Re-roll on 2 or less, worth about $3.83 |
+| 10. Two dice added up, one free re-roll of both | Re-roll on 6 or less, or on 7 or less (equally good), worth about $7.97 |
+| **Hard** | |
+| 11. 100 rounds with a 20-sided die: when to freeze | Freeze on 18 or more, or on less as the rounds run out, worth about $1,773 |
 
-The simulated averages are random, so they may differ from the exact ones by a few cents.
+In the re-roll games you win the number you end on, in dollars, minus anything you paid to re-roll. In game 11, a round you spend rolling earns nothing.
+
+The simulated results are random, so they may differ a little from the exact ones.
 
 ## Add a game
 
-Add a line to the `GAMES` list near the top of `reroll.py`:
+To add a re-roll game, add a line to one of the sections of `GAMES`, near the bottom of `reroll.py`:
 
 ```python
-("Three dice added up, one free re-roll", 3, 1, 0),
+("Three dice added up, one free re-roll", reroll_game, 3, 1, 0),
 ```
 
-The values are the name shown in the menu, the number of dice added together, the number of re-rolls allowed, and the cost of each re-roll in dollars. The new game shows up in the menu the next time you run the script. All dice have six sides, and a re-roll always rolls every die again.
+After the name shown in the menu and `reroll_game`, the values are the number of dice added together, the number of re-rolls allowed, and the cost of each re-roll in dollars. The new game and its reasoning show up the next time you run the script. All dice in these games have six sides, and a re-roll always rolls every die again.
+
+Some other games take numbers you can change too. `("Two 20-sided dice: what total do you expect?", expected_total, 2, 20),` works, for example. A new kind of game needs its own function.
+
+## Test it
+
+```
+python3 -m unittest
+```
+
+The tests check every answer against one worked out separately. They look games up by menu number, so update the numbers and section sizes at the top of `test_reroll.py` if you add a game.
