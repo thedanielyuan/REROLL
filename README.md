@@ -1,8 +1,6 @@
 # REROLL
 
-A small Python script that answers dice and coin games and shows the reasoning behind each answer. The games are sorted into easy, medium and hard.
-
-Every answer is worked out exactly. The script also plays each game 100,000 times and shows the result as a check.
+REROLL is a Python project that solves dice and coin games, sorted into easy, medium and hard. Every answer is worked out exactly and comes with the reasoning. It also plays each game 100,000 times as a check. In games with a choice, type in your roll and it tells you what to do next. Practice mode quizzes you before showing the solution.
 
 ## Run it
 
