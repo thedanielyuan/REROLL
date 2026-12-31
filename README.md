@@ -2,7 +2,7 @@
 
 A small Python script that finds the best way to play a dice game. You roll, then either keep the result or re-roll. You win the number you end on, in dollars, minus anything you paid to re-roll.
 
-The script plays the game 100,000 times, tries every cutoff for re-rolling ("re-roll on 3 or less", for example), and shows which one wins the most on average.
+The script tries every cutoff for re-rolling ("re-roll on 3 or less", for example) and works out the exact average win for each, which decides the best one. It also plays the game 100,000 times and shows those averages beside the exact ones as a check.
 
 ## Run it
 
@@ -23,7 +23,7 @@ Pick a game by typing its number. The script prints the average winnings for eac
 | 3. One die, one re-roll that costs $1 | Re-roll on 2 or less | about $3.83 |
 | 4. Two dice added up, one free re-roll of both | Re-roll on 6 or less, or on 7 or less (equally good) | about $7.97 |
 
-The dice are random, so your averages may differ by a few cents.
+The simulated averages are random, so they may differ from the exact ones by a few cents.
 
 ## Add a game
 
