@@ -14,6 +14,20 @@ python3 reroll.py
 
 Pick a game by typing its number. The script prints the answer, then why it is right.
 
+## Practise
+
+```
+python3 practice.py
+```
+
+Practice mode asks you each game before you see the solution:
+
+1. You type your answers, as decimals, fractions or percentages, and how you got there.
+2. It scores your answers. A game with a best strategy asks for the strategy and what the game is worth.
+3. It shows the solution, then your reasoning, so you can compare them. It can't judge your reasoning, only your answers.
+
+A question you get wrong, even in part, comes back after three others. One you get right goes to the back of the queue. Your place is saved in `practice_progress.json` after every question, so you can stop whenever you like. That file stays on your computer, and deleting it starts you over.
+
 ## The games
 
 | Game | Answer |
@@ -48,6 +62,8 @@ To add a re-roll game, add a line to one of the sections of `GAMES`, near the bo
 After the name shown in the menu and `reroll_game`, the values are the number of dice added together, the number of re-rolls allowed, and the cost of each re-roll in dollars. The new game and its reasoning show up the next time you run the script. All dice in these games have six sides, and a re-roll always rolls every die again.
 
 Some other games take numbers you can change too. `("Two 20-sided dice: what total do you expect?", expected_total, 2, 20),` works, for example. A new kind of game needs its own function.
+
+Then give the game a question and its right answers in `QUESTIONS` in `practice.py`, under the same name as on the menu. A test fails if you forget.
 
 ## Test it
 

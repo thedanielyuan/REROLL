@@ -449,6 +449,7 @@ GAMES = {
 
 
 def choose_game():
+    print("To answer the games yourself first, run: python3 practice.py\n")
     print("Which game are you playing?")
     games = []
     for level, level_games in GAMES.items():
